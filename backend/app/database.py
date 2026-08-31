@@ -1,20 +1,17 @@
+import os
 from sqlalchemy import create_engine
-from sqlalchemy.orm import declarative_base, sessionmaker
+from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.orm import sessionmaker
 
-DATABASE_URL = (
-    "postgresql://postgres:Taniyaks%4028@localhost:5432/dtc_smarttransit"
-)
+# Fallback to local SQLite database if PostgreSQL URL is not set in environment
+SQLALCHEMY_DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./smarttransit.db")
 
-engine = create_engine(DATABASE_URL)
+connect_args = {"check_same_thread": False} if SQLALCHEMY_DATABASE_URL.startswith("sqlite") else {}
 
-SessionLocal = sessionmaker(
-    autocommit=False,
-    autoflush=False,
-    bind=engine,
-)
+engine = create_engine(SQLALCHEMY_DATABASE_URL, connect_args=connect_args)
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 Base = declarative_base()
-
 
 def get_db():
     db = SessionLocal()
@@ -22,12 +19,3 @@ def get_db():
         yield db
     finally:
         db.close()
-
-
-if __name__ == "__main__":
-    try:
-        with engine.connect() as connection:
-            print("PostgreSQL connection successful!")
-    except Exception as error:
-        print("Database connection failed:")
-        print(error)

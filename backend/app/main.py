@@ -28,6 +28,35 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Auto-seed database on server start if tables are empty
+@app.on_event("startup")
+def seed_db_data():
+    db = next(get_db())
+    if db.query(models.Bus).count() == 0:
+        sample_buses = [
+            models.Bus(fleet_number="DTC-101", registration_number="DL1PC1234", bus_type="Electric AC", capacity=50, depot="Kashmere Gate Depot", status="AVAILABLE"),
+            models.Bus(fleet_number="DTC-102", registration_number="DL1PC5678", bus_type="CNG Non-AC", capacity=60, depot="Anand Vihar Depot", status="SCHEDULED"),
+            models.Bus(fleet_number="DTC-103", registration_number="DL1PC9012", bus_type="Electric AC", capacity=50, depot="Kashmere Gate Depot", status="MAINTENANCE"),
+        ]
+        db.add_all(sample_buses)
+
+    if db.query(models.CrewMember).count() == 0:
+        sample_crew = [
+            models.CrewMember(employee_id="EMP-001", name="Rajesh Kumar", role="DRIVER", depot="Kashmere Gate Depot", availability="AVAILABLE"),
+            models.CrewMember(employee_id="EMP-002", name="Suresh Verma", role="CONDUCTOR", depot="Kashmere Gate Depot", availability="AVAILABLE"),
+            models.CrewMember(employee_id="EMP-003", name="Amit Sharma", role="DRIVER", depot="Anand Vihar Depot", availability="ON_DUTY"),
+        ]
+        db.add_all(sample_crew)
+
+    if db.query(models.Route).count() == 0:
+        sample_routes = [
+            models.Route(id="R-101", name="Route 101 - Airport Express", origin="Kashmere Gate", destination="IGI Airport", distance_km=28.5, estimated_time_min=65, depot="Kashmere Gate Depot", status="ACTIVE"),
+            models.Route(id="R-202", name="Route 202 - Outer Ring", origin="Anand Vihar", destination="Uttam Nagar", distance_km=34.0, estimated_time_min=80, depot="Anand Vihar Depot", status="ACTIVE"),
+        ]
+        db.add_all(sample_routes)
+
+    db.commit()
+
 
 # --- Pydantic Schemas ---
 
@@ -120,7 +149,7 @@ def read_root():
     return {
         "status": "online",
         "system": "DTC SmartTransit AI Backend",
-        "database": "PostgreSQL + PostGIS Connected"
+        "database": "Connected"
     }
 
 
@@ -130,7 +159,6 @@ def get_dashboard_summary(db: Session = Depends(get_db)):
     scheduled_buses = db.query(models.Bus).filter(models.Bus.status == "SCHEDULED").count()
     maintenance_buses = db.query(models.Bus).filter(models.Bus.status == "MAINTENANCE").count()
     
-    # Dynamically compute available buses based on active assignments
     available_buses = db.query(models.Bus).filter(models.Bus.status == "AVAILABLE").count()
     if available_buses == 0 and total_buses > (scheduled_buses + maintenance_buses):
         available_buses = total_buses - scheduled_buses - maintenance_buses
@@ -474,7 +502,7 @@ def get_reports(db: Session = Depends(get_db)):
 @app.post("/api/ai-assistant")
 def ai_assistant_query(payload: AIAssistantRequest, db: Session = Depends(get_db)):
     user_query = payload.prompt.lower()
-    
+
     total_buses = db.query(models.Bus).count()
     available_buses = db.query(models.Bus).filter(models.Bus.status == "AVAILABLE").count()
     maintenance_buses = db.query(models.Bus).filter(models.Bus.status == "MAINTENANCE").count()
@@ -488,7 +516,7 @@ def ai_assistant_query(payload: AIAssistantRequest, db: Session = Depends(get_db
             f"({available_buses} available, {maintenance_buses} in maintenance)."
         )
     elif "crew" in user_query or "driver" in user_query:
-        response_text = f"There are **{total_crew}** crew members registered in your active PostgreSQL database."
+        response_text = f"There are **{total_crew}** crew members registered in your active database."
     elif "conflict" in user_query:
         response_text = f"There are currently **{open_conflicts}** open operational conflicts requiring review."
     elif "route" in user_query:
